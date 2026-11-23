@@ -1,104 +1,148 @@
 package com.simibubi.create.content.kinetics.blaster;
 
 import com.simibubi.create.AllBlocks;
+import com.simibubi.create.AllSoundEvents;
+import com.simibubi.create.Create;
 import com.simibubi.create.api.equipment.goggles.IHaveGoggleInformation;
+import com.simibubi.create.api.equipment.goggles.IHaveHoveringInformation;
 import com.simibubi.create.content.contraptions.bearing.WindmillBearingBlockEntity.RotationDirection;
-import com.simibubi.create.content.fluids.tank.FluidTankBlockEntity;
-import com.simibubi.create.content.kinetics.base.GeneratingKineticBlockEntity;
+import com.simibubi.create.content.fluids.tank.SoundPool;
 import com.simibubi.create.content.kinetics.base.IRotate;
 import com.simibubi.create.content.kinetics.base.KineticBlockEntityRenderer;
 import com.simibubi.create.content.kinetics.steamEngine.PoweredShaftBlockEntity;
-import com.simibubi.create.content.kinetics.steamEngine.SteamEngineValueBox;
 import com.simibubi.create.content.kinetics.steamEngine.SteamJetParticleData;
-import com.simibubi.create.foundation.advancement.AllAdvancements;
+import com.simibubi.create.content.logistics.vault.ItemVaultBlockEntity;
 import com.simibubi.create.foundation.blockEntity.SmartBlockEntity;
 import com.simibubi.create.foundation.blockEntity.behaviour.BlockEntityBehaviour;
 import com.simibubi.create.foundation.blockEntity.behaviour.scrollValue.ScrollOptionBehaviour;
 import com.simibubi.create.foundation.utility.CreateLang;
 
+import net.createmod.catnip.animation.LerpedFloat;
+import net.createmod.catnip.animation.LerpedFloat.Chaser;
 import net.createmod.catnip.math.AngleHelper;
 import net.createmod.catnip.math.VecHelper;
+import net.createmod.catnip.nbt.NBTHelper;
 import net.createmod.catnip.platform.CatnipServices;
+import net.createmod.catnip.theme.Color;
+import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.Direction.Axis;
 import net.minecraft.core.Direction.AxisDirection;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.NbtUtils;
 import net.minecraft.network.chat.Component;
+import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.Mth;
+import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.FurnaceBlock;
+import net.minecraft.world.level.block.entity.AbstractFurnaceBlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityType;
+import net.minecraft.world.level.block.entity.FurnaceBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.api.distmarker.OnlyIn;
 
+import net.neoforged.neoforge.fluids.capability.IFluidHandler.FluidAction;
+
 import org.jetbrains.annotations.Nullable;
 
 import java.lang.ref.WeakReference;
 import java.util.List;
+import java.util.Objects;
 
-public class ExcessiveBlastingFurnaceBlockEntity extends SmartBlockEntity implements IHaveGoggleInformation {
-	protected ScrollOptionBehaviour<RotationDirection> movementDirection;
+import static com.simibubi.create.content.kinetics.blaster.ExcessiveBlastingFurnaceBlock.RUNNING;
 
-	public WeakReference<PoweredShaftBlockEntity> target;
-	public WeakReference<FluidTankBlockEntity> source;
+public class ExcessiveBlastingFurnaceBlockEntity extends SmartBlockEntity implements IHaveHoveringInformation, IHaveGoggleInformation {
+	public WeakReference<ItemVaultBlockEntity> source;
 
 	float prevAngle = 0;
+	public boolean running = false;
+
+	private int processingTicks = -1;
 
 	public ExcessiveBlastingFurnaceBlockEntity(BlockEntityType<?> type, BlockPos pos, BlockState state) {
 		super(type, pos, state);
 		source = new WeakReference<>(null);
-		target = new WeakReference<>(null);
+		running = false;
+	}
+
+	public boolean sizeRequirementMet() {
+		if (getVault() == null) {
+			return false;
+		}
+
+		if (getVault().getWidth() < 3) {
+			return false;
+		}
+
+		if (getVault().getHeight() < 3) {
+			return false;
+		}
+
+		return true;
+	}
+
+	public void startProcessing() {
+		processingTicks = 100;
+		Create.LOGGER.info("mrrrpr meow");
 	}
 
 	@Override
-	public void addBehaviours(List<BlockEntityBehaviour> behaviours) {
-		movementDirection = new ScrollOptionBehaviour<>(RotationDirection.class,
-			CreateLang.translateDirect("contraptions.windmill.rotation_direction"), this, new SteamEngineValueBox());
-		movementDirection.onlyActiveWhen(() -> {
-			PoweredShaftBlockEntity shaft = getShaft();
-			return shaft == null || !shaft.hasSource();
-		});
-		movementDirection.withCallback($ -> onDirectionChanged());
-		behaviours.add(movementDirection);
+	public void addBehaviours(List<BlockEntityBehaviour> behaviours) {}
 
-		registerAwardables(behaviours, AllAdvancements.STEAM_ENGINE);
-	}
-
-	private void onDirectionChanged() {
-	}
+	private void onDirectionChanged() {}
 
 	@Override
 	public void tick() {
 		super.tick();
-		FluidTankBlockEntity tank = getTank();
-		PoweredShaftBlockEntity shaft = getShaft();
+		ItemVaultBlockEntity vault = getVault();
 
-		if (tank == null || shaft == null || !isValid()) {
+		running = processingTicks > 0;
+
+		if (running) {
+			processingTicks--;
+
+			CatnipServices.PLATFORM.executeOnClientOnly(() -> this::spawnParticles);
+
+			if (!getBlockState().getValue(RUNNING)) {
+				BlockState state = getBlockState().setValue(RUNNING, true);
+				level.setBlock(getBlockPos(), state, 3);
+			}
+
+			if (Math.random() < 0.1) {
+				AllSoundEvents.EBF_SMELT.playOnServer(level, getBlockPos(), 1, 0.9f + 0.2f * (float) Math.random());
+			}
+		}
+
+		if (processingTicks == 0 && running) {
+			running = false;
+
+			AllSoundEvents.STEAM.playOnServer(level, getBlockPos(), 1, 0.5f + 0.2f * (float) Math.random());
+
+			if (getBlockState().getValue(RUNNING)) {
+				BlockState state = getBlockState().setValue(RUNNING, false);
+				level.setBlock(getBlockPos(), state, 3);
+			}
+			// recipe done ^^
+		}
+
+		if (vault == null || !isValid()) {
 			if (level.isClientSide())
 				return;
-			if (shaft == null)
-				return;
-			if (!shaft.getBlockPos()
-				.subtract(worldPosition)
-				.equals(shaft.enginePos))
-				return;
-			if (shaft.engineEfficiency == 0)
-				return;
-			Direction facing = ExcessiveBlastingFurnaceBlock.getFacing(getBlockState());
-			if (level.isLoaded(worldPosition.relative(facing.getOpposite())))
-				shaft.update(worldPosition, 0, 0);
 			return;
 		}
 
 		boolean verticalTarget = false;
-		BlockState shaftState = shaft.getBlockState();
 		Axis targetAxis = Axis.X;
-		if (shaftState.getBlock() instanceof IRotate ir)
-			targetAxis = ir.getRotationAxis(shaftState);
 		verticalTarget = targetAxis == Axis.Y;
 
 		BlockState blockState = getBlockState();
@@ -108,10 +152,7 @@ public class ExcessiveBlastingFurnaceBlockEntity extends SmartBlockEntity implem
 		if (facing.getAxis() == Axis.Y)
 			facing = blockState.getValue(ExcessiveBlastingFurnaceBlock.FACING);
 
-		float efficiency = Mth.clamp(tank.boiler.getEngineEfficiency(tank.getTotalTankSize()), 0, 1);
-		if (efficiency > 0)
-
-			award(AllAdvancements.STEAM_ENGINE);
+		/*float efficiency = Mth.clamp(vault.boiler.getEngineEfficiency(vault.getHeight() * Mth.square(vault.getWidth())), 0, 1);
 
 		int conveyedSpeedLevel =
 			efficiency == 0 ? 1 : verticalTarget ? 1 : (int) GeneratingKineticBlockEntity.convertToDirection(1, facing);
@@ -133,14 +174,11 @@ public class ExcessiveBlastingFurnaceBlockEntity extends SmartBlockEntity implem
 		if (!level.isClientSide)
 			return;
 
-		CatnipServices.PLATFORM.executeOnClientOnly(() -> this::spawnParticles);
+		CatnipServices.PLATFORM.executeOnClientOnly(() -> this::spawnParticles);*/
 	}
 
 	@Override
 	public void remove() {
-		PoweredShaftBlockEntity shaft = getShaft();
-		if (shaft != null)
-			shaft.remove(worldPosition);
 		super.remove();
 	}
 
@@ -150,32 +188,19 @@ public class ExcessiveBlastingFurnaceBlockEntity extends SmartBlockEntity implem
 		return super.createRenderBoundingBox().inflate(2);
 	}
 
-	public PoweredShaftBlockEntity getShaft() {
-		PoweredShaftBlockEntity shaft = target.get();
-		if (shaft == null || shaft.isRemoved() || !shaft.canBePoweredBy(worldPosition)) {
-			if (shaft != null)
-				target = new WeakReference<>(null);
-			Direction facing = ExcessiveBlastingFurnaceBlock.getFacing(getBlockState());
-			BlockEntity anyShaftAt = level.getBlockEntity(worldPosition.relative(facing, 2));
-			if (anyShaftAt instanceof PoweredShaftBlockEntity ps && ps.canBePoweredBy(worldPosition))
-				target = new WeakReference<>(shaft = ps);
-		}
-		return shaft;
-	}
-
-	public FluidTankBlockEntity getTank() {
-		FluidTankBlockEntity tank = source.get();
-		if (tank == null || tank.isRemoved()) {
-			if (tank != null)
+	public ItemVaultBlockEntity getVault() {
+		ItemVaultBlockEntity vault = source.get();
+		if (vault == null || vault.isRemoved()) {
+			if (vault != null)
 				source = new WeakReference<>(null);
 			Direction facing = ExcessiveBlastingFurnaceBlock.getFacing(getBlockState());
 			BlockEntity be = level.getBlockEntity(worldPosition.relative(facing.getOpposite()));
-			if (be instanceof FluidTankBlockEntity tankBe)
-				source = new WeakReference<>(tank = tankBe);
+			if (be instanceof ItemVaultBlockEntity vaultBe)
+				source = new WeakReference<>(vault = vaultBe);
 		}
-		if (tank == null)
+		if (vault == null)
 			return null;
-		return tank.getControllerBE();
+		return vault.getControllerBE();
 	}
 
 	public boolean isValid() {
@@ -185,92 +210,47 @@ public class ExcessiveBlastingFurnaceBlockEntity extends SmartBlockEntity implem
 		if (level == null)
 			return false;
 
-		return level.getBlockState(getBlockPos().relative(dir)).is(AllBlocks.FLUID_TANK.get());
+		return level.getBlockState(getBlockPos().relative(dir)).is(AllBlocks.ITEM_VAULT.get());
 	}
 
 	@OnlyIn(Dist.CLIENT)
 	private void spawnParticles() {
-		Float targetAngle = getTargetAngle();
-		PoweredShaftBlockEntity ste = target.get();
-		if (ste == null)
-			return;
-		if (!ste.isPoweredBy(worldPosition) || ste.engineEfficiency == 0)
-			return;
-		if (targetAngle == null)
-			return;
-
-		float angle = AngleHelper.deg(targetAngle);
-		angle += (angle < 0) ? -180 + 75 : 360 - 75;
-		angle %= 360;
-
-		PoweredShaftBlockEntity shaft = getShaft();
-		if (shaft == null || shaft.getSpeed() == 0)
-			return;
-
-		if (angle >= 0 && !(prevAngle > 180 && angle < 180)) {
-			prevAngle = angle;
-			return;
-		}
-		if (angle < 0 && !(prevAngle < -180 && angle > -180)) {
-			prevAngle = angle;
-			return;
-		}
-
-		FluidTankBlockEntity sourceBE = source.get();
-		if (sourceBE != null) {
-			FluidTankBlockEntity controller = sourceBE.getControllerBE();
-			if (controller != null && controller.boiler != null) {
-				controller.boiler.queueSoundOnSide(worldPosition, ExcessiveBlastingFurnaceBlock.getFacing(getBlockState()));
-			}
-		}
-
 		Direction facing = ExcessiveBlastingFurnaceBlock.getFacing(getBlockState());
 
-		Vec3 offset = VecHelper.rotate(new Vec3(0, 0, 1).add(VecHelper.offsetRandomly(Vec3.ZERO, level.random, 1)
+		Vec3 offset = VecHelper.rotate(new Vec3(0, 0, 0.3).add(VecHelper.offsetRandomly(Vec3.ZERO, level.random, 1)
 			.multiply(1, 1, 0)
 			.normalize()
 			.scale(.5f)), AngleHelper.verticalAngle(facing), Axis.X);
 		offset = VecHelper.rotate(offset, AngleHelper.horizontalAngle(facing), Axis.Y);
 		Vec3 v = offset.scale(.5f)
 			.add(Vec3.atCenterOf(worldPosition));
-		Vec3 m = offset.subtract(Vec3.atLowerCornerOf(facing.getNormal())
-			.scale(.75f));
-		level.addParticle(new SteamJetParticleData(1), v.x, v.y, v.z, m.x, m.y, m.z);
-
-		prevAngle = angle;
-	}
-
-	@Nullable
-	@OnlyIn(Dist.CLIENT)
-	public Float getTargetAngle() {
-		float angle = 0;
-		BlockState blockState = getBlockState();
-		if (!AllBlocks.STEAM_ENGINE.has(blockState))
-			return null;
-
-		Direction facing = ExcessiveBlastingFurnaceBlock.getFacing(blockState);
-		PoweredShaftBlockEntity shaft = getShaft();
-		Axis facingAxis = facing.getAxis();
-		Axis axis = Axis.Y;
-
-		if (shaft == null)
-			return null;
-
-		axis = KineticBlockEntityRenderer.getRotationAxisOf(shaft);
-		angle = KineticBlockEntityRenderer.getAngleForBe(shaft, shaft.getBlockPos(), axis);
-
-		if (axis == facingAxis)
-			return null;
-		if (axis.isHorizontal() && (facingAxis == Axis.X ^ facing.getAxisDirection() == AxisDirection.POSITIVE))
-			angle *= -1;
-		if (axis == Axis.X && facing == Direction.DOWN)
-			angle *= -1;
-		return angle;
+		level.addParticle(ParticleTypes.SMOKE, v.x, v.y, v.z, 0, 0, 0);
 	}
 
 	@Override
-	public boolean addToGoggleTooltip(List<Component> tooltip, boolean isPlayerSneaking) {
-		PoweredShaftBlockEntity shaft = getShaft();
-		return shaft == null ? false : shaft.addToEngineTooltip(tooltip, isPlayerSneaking);
+	public boolean addToTooltip(List<Component> tooltip, boolean isPlayerSneaking) {
+		if (!sizeRequirementMet()) {
+			CreateLang.translate("tooltip.excessive_blasting_furnace.too_small")
+				.style(ChatFormatting.RED)
+				.forGoggles(tooltip);
+
+			return true;
+		}
+
+		return false;
+	}
+
+	@Override
+	protected void read(CompoundTag compound, HolderLookup.Provider registries, boolean clientPacket) {
+		super.read(compound, registries, clientPacket);
+
+		running = compound.getBoolean("Running");
+		processingTicks = compound.getInt("ProcessingTicks");
+	}
+
+	@Override
+	public void write(CompoundTag compound, HolderLookup.Provider registries, boolean clientPacket) {
+		compound.putBoolean("Running", running);
+		compound.putInt("ProcessingTicks", processingTicks);
 	}
 }

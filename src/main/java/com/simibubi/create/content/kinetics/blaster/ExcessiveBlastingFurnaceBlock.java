@@ -4,10 +4,13 @@ import com.mojang.serialization.MapCodec;
 import com.simibubi.create.AllBlockEntityTypes;
 import com.simibubi.create.AllBlocks;
 import com.simibubi.create.AllShapes;
+import com.simibubi.create.Create;
 import com.simibubi.create.content.equipment.wrench.IWrenchable;
 import com.simibubi.create.content.fluids.tank.FluidTankBlock;
 import com.simibubi.create.content.kinetics.simpleRelays.ShaftBlock;
 import com.simibubi.create.content.kinetics.steamEngine.PoweredShaftBlock;
+import com.simibubi.create.content.logistics.vault.ItemVaultBlock;
+import com.simibubi.create.content.processing.burner.BlazeBurnerBlock.HeatLevel;
 import com.simibubi.create.foundation.advancement.AdvancementBehaviour;
 import com.simibubi.create.foundation.block.IBE;
 
@@ -27,6 +30,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
@@ -34,10 +38,12 @@ import net.minecraft.world.level.LevelAccessor;
 import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.FaceAttachedHorizontalDirectionalBlock;
+import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition.Builder;
 import net.minecraft.world.level.block.state.properties.AttachFace;
+import net.minecraft.world.level.block.state.properties.BooleanProperty;
 import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.level.material.Fluids;
 import net.minecraft.world.level.pathfinder.PathComputationType;
@@ -53,6 +59,7 @@ import static net.minecraft.world.level.block.state.properties.BlockStatePropert
 
 public class ExcessiveBlastingFurnaceBlock extends FaceAttachedHorizontalDirectionalBlock
 	implements IWrenchable, IBE<ExcessiveBlastingFurnaceBlockEntity> {
+	public static final BooleanProperty RUNNING = BooleanProperty.create("running");
 
 	private static final int placementHelperId = PlacementHelpers.register(new ExcessiveBlastingFurnaceBlock.PlacementHelper());
 
@@ -60,12 +67,12 @@ public class ExcessiveBlastingFurnaceBlock extends FaceAttachedHorizontalDirecti
 
 	public ExcessiveBlastingFurnaceBlock(Properties properties) {
 		super(properties);
-		registerDefaultState(stateDefinition.any().setValue(FACE, AttachFace.FLOOR).setValue(FACING, Direction.NORTH).setValue(LIT, false));
+		registerDefaultState(stateDefinition.any().setValue(FACE, AttachFace.FLOOR).setValue(FACING, Direction.NORTH).setValue(RUNNING, false));
 	}
 
 	@Override
 	protected void createBlockStateDefinition(Builder<Block, BlockState> pBuilder) {
-		super.createBlockStateDefinition(pBuilder.add(FACE, FACING, LIT));
+		super.createBlockStateDefinition(pBuilder.add(FACE, FACING, RUNNING));
 	}
 
 	@Override
@@ -81,8 +88,7 @@ public class ExcessiveBlastingFurnaceBlock extends FaceAttachedHorizontalDirecti
 
 	public static boolean canAttach(LevelReader pReader, BlockPos pPos, Direction pDirection) {
 		BlockPos blockpos = pPos.relative(pDirection);
-		return pReader.getBlockState(blockpos)
-			.getBlock() instanceof FluidTankBlock;
+		return pReader.getBlockState(blockpos).getBlock() instanceof ItemVaultBlock && !(pDirection == Direction.DOWN || pDirection == Direction.UP);
 	}
 
 	@Override
@@ -92,6 +98,25 @@ public class ExcessiveBlastingFurnaceBlock extends FaceAttachedHorizontalDirecti
 
 	@Override
 	protected ItemInteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hitResult) {
+		if (stack.getItem() == Items.BLAZE_POWDER) {
+			BlockEntity be = level.getBlockEntity(pos);
+			if (be == null)
+				return ItemInteractionResult.FAIL;
+			if (be instanceof ExcessiveBlastingFurnaceBlockEntity ebe) {
+				ebe.startProcessing();
+				if (state.getValue(RUNNING)) {
+					return ItemInteractionResult.FAIL;
+				}
+				// state = state.setValue(RUNNING, true);
+				// level.setBlock(pos, state, 3);
+				if (!player.isCreative()) {
+					stack.shrink(1);
+				}
+				return ItemInteractionResult.CONSUME_PARTIAL;
+			}
+			return ItemInteractionResult.FAIL;
+		}
+
 		IPlacementHelper placementHelper = PlacementHelpers.get(placementHelperId);
 		if (placementHelper.matchesItem(stack))
 			return placementHelper.getOffset(player, level, state, pos, hitResult)
@@ -105,9 +130,17 @@ public class ExcessiveBlastingFurnaceBlock extends FaceAttachedHorizontalDirecti
 		return state;
 	}
 
+	public static int getLight(BlockState state) {
+		if (state.getValue(RUNNING)) {
+			return 12;
+		} else {
+			return 0;
+		}
+	}
+
 	@Override
 	public void onPlace(BlockState pState, Level pLevel, BlockPos pPos, BlockState pOldState, boolean pIsMoving) {
-		FluidTankBlock.updateBoilerState(pState, pLevel, pPos.relative(getFacing(pState).getOpposite()));
+		// ItemVaultBlock.updateBoilerState(pState, pLevel, pPos.relative(getFacing(pState).getOpposite()));
 		BlockPos shaftPos = getShaftPos(pState, pPos);
 		BlockState shaftState = pLevel.getBlockState(shaftPos);
 		if (isShaftValid(pState, shaftState))
@@ -118,7 +151,7 @@ public class ExcessiveBlastingFurnaceBlock extends FaceAttachedHorizontalDirecti
 	public void onRemove(BlockState pState, Level pLevel, BlockPos pPos, BlockState pNewState, boolean pIsMoving) {
 		if (pState.hasBlockEntity() && (!pState.is(pNewState.getBlock()) || !pNewState.hasBlockEntity()))
 			pLevel.removeBlockEntity(pPos);
-		FluidTankBlock.updateBoilerState(pState, pLevel, pPos.relative(getFacing(pState).getOpposite()));
+		// ItemVaultBlock.updateBoilerState(pState, pLevel, pPos.relative(getFacing(pState).getOpposite()));
 		BlockPos shaftPos = getShaftPos(pState, pPos);
 		BlockState shaftState = pLevel.getBlockState(shaftPos);
 		if (AllBlocks.POWERED_SHAFT.has(shaftState))

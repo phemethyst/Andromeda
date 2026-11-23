@@ -5,6 +5,7 @@ import java.util.List;
 import com.simibubi.create.AllBlockEntityTypes;
 import com.simibubi.create.api.connectivity.ConnectivityHandler;
 import com.simibubi.create.api.packager.InventoryIdentifier;
+import com.simibubi.create.content.fluids.tank.FluidTankBlockEntity;
 import com.simibubi.create.foundation.ICapabilityProvider;
 import com.simibubi.create.foundation.blockEntity.IMultiBlockEntityContainer;
 import com.simibubi.create.foundation.blockEntity.SmartBlockEntity;
@@ -50,6 +51,8 @@ public class ItemVaultBlockEntity extends SmartBlockEntity implements IMultiBloc
 	protected int radius;
 	protected int length;
 
+	public BlasterData blaster;
+
 	public ItemVaultBlockEntity(BlockEntityType<?> type, BlockPos pos, BlockState state) {
 		super(type, pos, state);
 
@@ -64,6 +67,7 @@ public class ItemVaultBlockEntity extends SmartBlockEntity implements IMultiBloc
 
 		radius = 1;
 		length = 1;
+		blaster = new BlasterData();
 	}
 
 	public static void registerCapabilities(RegisterCapabilitiesEvent event) {
@@ -192,6 +196,9 @@ public class ItemVaultBlockEntity extends SmartBlockEntity implements IMultiBloc
 
 		if (updateConnectivity)
 			updateConnectivity();
+
+		if (isController())
+			blaster.tick(this);
 	}
 
 	@Override
@@ -228,6 +235,7 @@ public class ItemVaultBlockEntity extends SmartBlockEntity implements IMultiBloc
 		controller = null;
 		radius = 1;
 		length = 1;
+		blaster.clear();
 
 		BlockState state = getBlockState();
 		if (ItemVaultBlock.isVault(state)) {
@@ -259,6 +267,34 @@ public class ItemVaultBlockEntity extends SmartBlockEntity implements IMultiBloc
 		return isController() ? worldPosition : controller;
 	}
 
+	public void updateVaultTemperature() {
+		ItemVaultBlockEntity be = getControllerBE();
+		if (be == null)
+			return;
+		if (be.blaster == null)
+			return;
+		be.blaster.needsHeatLevelUpdate = true;
+	}
+
+	public void updateBlasterState() {
+		if (!isController())
+			return;
+
+		boolean wasBoiler = blaster.isActive();
+		boolean changed = blaster.evaluate(this);
+
+		/*
+		if (wasBoiler != blaster.isActive()) {
+			for (int yOffset = 0; yOffset < length; yOffset++)
+				for (int xOffset = 0; xOffset < radius; xOffset++)
+					for (int zOffset = 0; zOffset < radius; zOffset++)
+						if (level.getBlockEntity(
+							worldPosition.offset(xOffset, yOffset, zOffset)) instanceof ItemVaultBlockEntity vbe)
+							vbe.refreshCapability();
+		}
+		 */
+	}
+
 	@Override
 	protected void read(CompoundTag compound, HolderLookup.Provider registries, boolean clientPacket) {
 		super.read(compound, registries, clientPacket);
@@ -282,6 +318,8 @@ public class ItemVaultBlockEntity extends SmartBlockEntity implements IMultiBloc
 			length = compound.getInt("Length");
 		}
 
+		blaster.read(compound.getCompound("Blaster"), radius * radius * length);
+
 		if (!clientPacket) {
 			inventory.deserializeNBT(registries, compound.getCompound("Inventory"));
 			return;
@@ -297,6 +335,8 @@ public class ItemVaultBlockEntity extends SmartBlockEntity implements IMultiBloc
 	protected void write(CompoundTag compound, HolderLookup.Provider registries, boolean clientPacket) {
 		if (updateConnectivity)
 			compound.putBoolean("Uninitialized", true);
+
+		compound.put("Blaster", blaster.write());
 
 		if (lastKnownPos != null)
 			compound.put("LastKnownPos", NbtUtils.writeBlockPos(lastKnownPos));

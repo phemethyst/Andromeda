@@ -338,6 +338,7 @@ public class AllBlocks {
 		REGISTRATE.block("excessive_blasting_furnace", ExcessiveBlastingFurnaceBlock::new)
 			.initialProperties(() -> Blocks.IRON_BLOCK)
 			.transform(axeOrPickaxe())
+			.properties(p -> p.lightLevel(ExcessiveBlastingFurnaceBlock::getLight))
 			.blockstate((ctx, prov) -> prov.horizontalBlock(ctx.getEntry(), prov.models()
 				.getExistingFile(ctx.getId()), 0))
 			.simpleItem()
