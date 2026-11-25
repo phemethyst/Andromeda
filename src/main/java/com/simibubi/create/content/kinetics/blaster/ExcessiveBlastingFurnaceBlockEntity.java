@@ -9,6 +9,7 @@ import com.simibubi.create.content.contraptions.bearing.WindmillBearingBlockEnti
 import com.simibubi.create.content.fluids.tank.SoundPool;
 import com.simibubi.create.content.kinetics.base.IRotate;
 import com.simibubi.create.content.kinetics.base.KineticBlockEntityRenderer;
+import com.simibubi.create.content.kinetics.fan.processing.AllFanProcessingTypes;
 import com.simibubi.create.content.kinetics.steamEngine.PoweredShaftBlockEntity;
 import com.simibubi.create.content.kinetics.steamEngine.SteamJetParticleData;
 import com.simibubi.create.content.logistics.vault.ItemVaultBlockEntity;
@@ -37,6 +38,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.FurnaceBlock;
 import net.minecraft.world.level.block.entity.AbstractFurnaceBlockEntity;
@@ -52,6 +54,8 @@ import net.neoforged.api.distmarker.Dist;
 import net.neoforged.api.distmarker.OnlyIn;
 
 import net.neoforged.neoforge.fluids.capability.IFluidHandler.FluidAction;
+
+import net.neoforged.neoforge.items.ItemStackHandler;
 
 import org.jetbrains.annotations.Nullable;
 
@@ -125,6 +129,22 @@ public class ExcessiveBlastingFurnaceBlockEntity extends SmartBlockEntity implem
 
 		if (processingTicks == 0 && running) {
 			running = false;
+
+			ItemStackHandler ish = new ItemStackHandler(Objects.requireNonNull(source.get()).getControllerBE().getInventoryOfBlock().getSlots());
+
+			for (int i = 0; i < Objects.requireNonNull(source.get()).getControllerBE().getInventoryOfBlock().getSlots(); i++) {
+				ItemStack slot = Objects.requireNonNull(source.get()).getControllerBE().getInventoryOfBlock().getStackInSlot(i);
+
+				if (slot.isEmpty()) {
+					continue;
+				}
+
+				ItemStack out = Objects.requireNonNull(AllFanProcessingTypes.BLASTING.process(slot, level)).getFirst();
+
+				ish.setStackInSlot(i, out);
+			}
+
+			Objects.requireNonNull(source.get()).getControllerBE().applyInventoryToBlock(ish);
 
 			AllSoundEvents.STEAM.playOnServer(level, getBlockPos(), 1, 0.5f + 0.2f * (float) Math.random());
 
