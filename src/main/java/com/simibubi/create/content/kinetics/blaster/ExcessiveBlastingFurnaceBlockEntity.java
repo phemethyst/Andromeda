@@ -97,6 +97,10 @@ public class ExcessiveBlastingFurnaceBlockEntity extends SmartBlockEntity implem
 
 	public void startProcessing() {
 		processingTicks = 100;
+		for (int i = 0; i < source.get().getControllerBE().getInventoryOfBlock().getSlots(); i++) {
+			source.get().getControllerBE().processingInv.setStackInSlot(i, source.get().getControllerBE().getInventoryOfBlock().getStackInSlot(i));
+		}
+		source.get().clearContent();
 		Create.LOGGER.info("mrrrpr meow");
 	}
 
@@ -114,6 +118,7 @@ public class ExcessiveBlastingFurnaceBlockEntity extends SmartBlockEntity implem
 
 		if (running) {
 			processingTicks--;
+			source.get().blaster.inventoryLocked = true;
 
 			CatnipServices.PLATFORM.executeOnClientOnly(() -> this::spawnParticles);
 
@@ -129,22 +134,24 @@ public class ExcessiveBlastingFurnaceBlockEntity extends SmartBlockEntity implem
 
 		if (processingTicks == 0 && running) {
 			running = false;
+			Objects.requireNonNull(source.get()).blaster.inventoryLocked = false;
 
-			ItemStackHandler ish = new ItemStackHandler(Objects.requireNonNull(source.get()).getControllerBE().getInventoryOfBlock().getSlots());
-
-			for (int i = 0; i < Objects.requireNonNull(source.get()).getControllerBE().getInventoryOfBlock().getSlots(); i++) {
-				ItemStack slot = Objects.requireNonNull(source.get()).getControllerBE().getInventoryOfBlock().getStackInSlot(i);
+			for (int i = 0; i < Objects.requireNonNull(source.get()).getControllerBE().processingInv.getSlots(); i++) {
+				ItemStack slot = Objects.requireNonNull(source.get()).getControllerBE().processingInv.getStackInSlot(i);
 
 				if (slot.isEmpty()) {
+					Create.LOGGER.info("yo wtf " + i);
 					continue;
 				}
 
 				ItemStack out = Objects.requireNonNull(AllFanProcessingTypes.BLASTING.process(slot, level)).getFirst();
 
-				ish.setStackInSlot(i, out);
+				Objects.requireNonNull(source.get()).getControllerBE().getInventoryOfBlock().setStackInSlot(i, out);
 			}
 
-			Objects.requireNonNull(source.get()).getControllerBE().applyInventoryToBlock(ish);
+			if (Objects.requireNonNull(source.get()).getControllerBE().outputInv.getStackInSlot(0).isEmpty()) {
+				Create.LOGGER.info("meowwwww");
+			}
 
 			AllSoundEvents.STEAM.playOnServer(level, getBlockPos(), 1, 0.5f + 0.2f * (float) Math.random());
 

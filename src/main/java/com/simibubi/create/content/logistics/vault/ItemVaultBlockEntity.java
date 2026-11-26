@@ -3,6 +3,7 @@ package com.simibubi.create.content.logistics.vault;
 import java.util.List;
 
 import com.simibubi.create.AllBlockEntityTypes;
+import com.simibubi.create.Create;
 import com.simibubi.create.api.connectivity.ConnectivityHandler;
 import com.simibubi.create.api.packager.InventoryIdentifier;
 import com.simibubi.create.content.fluids.tank.FluidTankBlockEntity;
@@ -11,6 +12,7 @@ import com.simibubi.create.foundation.blockEntity.IMultiBlockEntityContainer;
 import com.simibubi.create.foundation.blockEntity.SmartBlockEntity;
 import com.simibubi.create.foundation.blockEntity.behaviour.BlockEntityBehaviour;
 import com.simibubi.create.foundation.blockEntity.behaviour.inventory.VersionedInventoryWrapper;
+import com.simibubi.create.foundation.item.SmartInventory;
 import com.simibubi.create.foundation.mixin.accessor.ItemStackHandlerAccessor;
 import com.simibubi.create.foundation.utility.SameSizeCombinedInvWrapper;
 import com.simibubi.create.infrastructure.config.AllConfigs;
@@ -44,7 +46,9 @@ public class ItemVaultBlockEntity extends SmartBlockEntity implements IMultiBloc
 	protected ICapabilityProvider<IItemHandler> itemCapability = null;
 	protected InventoryIdentifier invId;
 
-	protected ItemStackHandler inventory;
+	protected SmartInventory inventory;
+	public SmartInventory processingInv;
+	public SmartInventory outputInv;
 	protected BlockPos controller;
 	protected BlockPos lastKnownPos;
 	protected boolean updateConnectivity;
@@ -56,14 +60,10 @@ public class ItemVaultBlockEntity extends SmartBlockEntity implements IMultiBloc
 	public ItemVaultBlockEntity(BlockEntityType<?> type, BlockPos pos, BlockState state) {
 		super(type, pos, state);
 
-		inventory = new ItemStackHandler(AllConfigs.server().logistics.vaultCapacity.get()) {
-			@Override
-			protected void onContentsChanged(int slot) {
-				super.onContentsChanged(slot);
-				updateComparators();
-				level.blockEntityChanged(worldPosition);
-			}
-		};
+		inventory = new SmartInventory(AllConfigs.server().logistics.vaultCapacity.get(), getControllerBE());
+
+		processingInv = new SmartInventory(AllConfigs.server().logistics.vaultCapacity.get(), getControllerBE()).forbidExtraction().forbidInsertion();
+		outputInv = new SmartInventory(AllConfigs.server().logistics.vaultCapacity.get(), getControllerBE()).forbidInsertion();
 
 		radius = 1;
 		length = 1;
@@ -357,10 +357,12 @@ public class ItemVaultBlockEntity extends SmartBlockEntity implements IMultiBloc
 
 	@Override
 	public void clearContent() {
-		((ItemStackHandlerAccessor) inventory).create$getStacks().clear();
+		for (int i = 0; i < inventory.getSlots(); i++) {
+			inventory.getStackInSlot(i).copyAndClear();
+		}
 	}
 
-	public ItemStackHandler getInventoryOfBlock() {
+	public SmartInventory getInventoryOfBlock() {
 		return inventory;
 	}
 

@@ -7,6 +7,7 @@ import java.util.Arrays;
 
 public class BlasterData {
 	public boolean needsHeatLevelUpdate;
+	public boolean inventoryLocked;
 
 	public void tick(ItemVaultBlockEntity controller) {
 
@@ -25,12 +26,14 @@ public class BlasterData {
 	}
 
 	public void read(CompoundTag nbt, int boilerSize) {
-
+		needsHeatLevelUpdate = nbt.getBoolean("Update");
+		inventoryLocked = nbt.getBoolean("InvLock");
 	}
 
 	public CompoundTag write() {
 		CompoundTag nbt = new CompoundTag();
 		nbt.putBoolean("Update", needsHeatLevelUpdate);
+		nbt.putBoolean("InvLock", inventoryLocked);
 		return nbt;
 	}
 }
