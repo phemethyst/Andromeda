@@ -264,7 +264,11 @@ public class ExcessiveBlastingFurnaceBlockEntity extends SmartBlockEntity implem
 			return true;
 		}
 
-		return false;
+		CreateLang.translate("Hey you got " + source.get().getControllerBE().blaster.activeHeat + " burners on :3c")
+			.style(ChatFormatting.BLUE)
+			.forGoggles(tooltip);
+
+		return true;
 	}
 
 	@Override

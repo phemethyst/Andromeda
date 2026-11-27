@@ -1,5 +1,9 @@
 package com.simibubi.create.content.logistics.vault;
 
+import com.simibubi.create.content.fluids.tank.FluidTankBlockEntity;
+
+import net.minecraft.world.level.LevelAccessor;
+
 import org.jetbrains.annotations.Nullable;
 
 import com.simibubi.create.AllBlockEntityTypes;
@@ -75,6 +79,14 @@ public class ItemVaultBlock extends Block implements IWrenchable, IBE<ItemVaultB
 		if (pIsMoving)
 			return;
 		withBlockEntityDo(pLevel, pPos, ItemVaultBlockEntity::updateConnectivity);
+	}
+
+	@Override
+	public BlockState updateShape(BlockState pState, Direction pDirection, BlockState pNeighborState,
+	                              LevelAccessor pLevel, BlockPos pCurrentPos, BlockPos pNeighborPos) {
+		if (pDirection == Direction.DOWN && pNeighborState.getBlock() != this)
+			withBlockEntityDo(pLevel, pCurrentPos, ItemVaultBlockEntity::updateVaultTemperature);
+		return pState;
 	}
 
 	@Override
