@@ -3039,7 +3039,7 @@
   "create.tooltip.deployer.punching": "Mode: Attack",
   "create.tooltip.deployer.using": "Mode: Use",
   "create.tooltip.excessive_blasting_furnace.too_small": "This E.B.F. is too small to smelt items.",
-  "create.tooltip.excessive_blasting_furnace.unheated": "This E.B.F. is not heated and cannot smelt items.",
+  "create.tooltip.excessive_blasting_furnace.unheated": "This E.B.F. requires heat to smelt items.",
   "create.tooltip.generationSpeed": "Generates at %1$s %2$s",
   "create.tooltip.holdForControls": "Hold [%1$s] for Controls",
   "create.tooltip.holdForDescription": "Hold [%1$s] for Summary",

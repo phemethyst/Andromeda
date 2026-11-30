@@ -7,6 +7,7 @@ import com.simibubi.create.Create;
 import com.simibubi.create.api.connectivity.ConnectivityHandler;
 import com.simibubi.create.api.packager.InventoryIdentifier;
 import com.simibubi.create.content.fluids.tank.FluidTankBlockEntity;
+import com.simibubi.create.content.logistics.packager.PackagerBlockEntity;
 import com.simibubi.create.foundation.ICapabilityProvider;
 import com.simibubi.create.foundation.blockEntity.IMultiBlockEntityContainer;
 import com.simibubi.create.foundation.blockEntity.SmartBlockEntity;
@@ -62,8 +63,10 @@ public class ItemVaultBlockEntity extends SmartBlockEntity implements IMultiBloc
 
 		inventory = new SmartInventory(AllConfigs.server().logistics.vaultCapacity.get(), getControllerBE());
 
-		processingInv = new SmartInventory(AllConfigs.server().logistics.vaultCapacity.get(), getControllerBE()).forbidExtraction().forbidInsertion();
-		outputInv = new SmartInventory(AllConfigs.server().logistics.vaultCapacity.get(), getControllerBE()).forbidInsertion();
+		processingInv = new SmartInventory(AllConfigs.server().logistics.vaultCapacity.get() * getMaxLength(getMaxWidth()) * (int)Math.pow(getMaxWidth(), 2),
+			getControllerBE()).forbidExtraction().forbidInsertion();
+		outputInv = new SmartInventory(AllConfigs.server().logistics.vaultCapacity.get() * getMaxLength(getMaxWidth()) * (int)Math.pow(getMaxWidth(), 2),
+			getControllerBE()).forbidInsertion();
 
 		radius = 1;
 		length = 1;
@@ -419,6 +422,10 @@ public class ItemVaultBlockEntity extends SmartBlockEntity implements IMultiBloc
 			: worldPosition.offset(length, radius, radius);
 		BoundingBox bounds = BoundingBox.fromCorners(this.worldPosition, farCorner);
 		this.invId = new InventoryIdentifier.Bounds(bounds);
+	}
+
+	public ICapabilityProvider<IItemHandler> getCapability() {
+		return itemCapability;
 	}
 
 	public static int getMaxLength(int radius) {

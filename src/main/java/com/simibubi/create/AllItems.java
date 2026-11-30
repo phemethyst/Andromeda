@@ -104,7 +104,8 @@ public class AllItems {
 		STURDY_SHEET = taggedIngredient("sturdy_sheet", AllItemTags.OBSIDIAN_PLATES.tag, PLATES.tag),
 		PROPELLER = ingredient("propeller"), WHISK = ingredient("whisk"), BRASS_HAND = ingredient("brass_hand"),
 		CRAFTER_SLOT_COVER = ingredient("crafter_slot_cover"), ELECTRON_TUBE = ingredient("electron_tube"),
-		TRANSMITTER = ingredient("transmitter"), PULP = ingredient("pulp");
+		TRANSMITTER = ingredient("transmitter"), PULP = ingredient("pulp"),
+		ASH = ingredient("ash");
 
 	public static final ItemEntry<Item> CARDBOARD = REGISTRATE.item("cardboard", Item::new)
 		.tag(AllItemTags.CARDBOARD_PLATES.tag, PLATES.tag)

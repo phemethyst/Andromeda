@@ -1,6 +1,7 @@
 package com.simibubi.create.content.kinetics.blaster;
 
 import com.simibubi.create.AllBlocks;
+import com.simibubi.create.AllItems;
 import com.simibubi.create.AllSoundEvents;
 import com.simibubi.create.Create;
 import com.simibubi.create.api.equipment.goggles.IHaveGoggleInformation;
@@ -12,11 +13,14 @@ import com.simibubi.create.content.kinetics.base.KineticBlockEntityRenderer;
 import com.simibubi.create.content.kinetics.fan.processing.AllFanProcessingTypes;
 import com.simibubi.create.content.kinetics.steamEngine.PoweredShaftBlockEntity;
 import com.simibubi.create.content.kinetics.steamEngine.SteamJetParticleData;
+import com.simibubi.create.content.logistics.vault.ItemVaultBlock;
 import com.simibubi.create.content.logistics.vault.ItemVaultBlockEntity;
 import com.simibubi.create.foundation.blockEntity.SmartBlockEntity;
 import com.simibubi.create.foundation.blockEntity.behaviour.BlockEntityBehaviour;
 import com.simibubi.create.foundation.blockEntity.behaviour.scrollValue.ScrollOptionBehaviour;
 import com.simibubi.create.foundation.utility.CreateLang;
+
+import com.simibubi.create.infrastructure.config.AllConfigs;
 
 import net.createmod.catnip.animation.LerpedFloat;
 import net.createmod.catnip.animation.LerpedFloat.Chaser;
@@ -97,11 +101,11 @@ public class ExcessiveBlastingFurnaceBlockEntity extends SmartBlockEntity implem
 
 	public void startProcessing() {
 		processingTicks = 100;
-		for (int i = 0; i < source.get().getControllerBE().getInventoryOfBlock().getSlots(); i++) {
-			source.get().getControllerBE().processingInv.setStackInSlot(i, source.get().getControllerBE().getInventoryOfBlock().getStackInSlot(i));
+		for (int i = 0; i < Objects.requireNonNull(source.get()).getControllerBE().getCapability().getCapability().getSlots(); i++) {
+			Objects.requireNonNull(source.get()).getControllerBE().processingInv.setStackInSlot(i,
+				Objects.requireNonNull(source.get()).getControllerBE().getCapability().getCapability().extractItem(i, 64, false));
 		}
 		source.get().clearContent();
-		Create.LOGGER.info("mrrrpr meow");
 	}
 
 	@Override
@@ -136,21 +140,52 @@ public class ExcessiveBlastingFurnaceBlockEntity extends SmartBlockEntity implem
 			running = false;
 			Objects.requireNonNull(source.get()).blaster.inventoryLocked = false;
 
-			for (int i = 0; i < Objects.requireNonNull(source.get()).getControllerBE().processingInv.getSlots(); i++) {
-				ItemStack slot = Objects.requireNonNull(source.get()).getControllerBE().processingInv.getStackInSlot(i);
+			ItemVaultBlockEntity controller = Objects.requireNonNull(source.get()).getControllerBE();
 
-				if (slot.isEmpty()) {
-					Create.LOGGER.info("yo wtf " + i);
+			int heat = controller.blaster.activeHeat;
+			int stacks = Objects.requireNonNull(controller.getCapability().getCapability()).getSlots();
+
+			int nonEmptyStacks = 0;
+			for (int i = 0; i < controller.processingInv.getSlots(); i++) {
+				if (controller.processingInv.getStackInSlot(i).isEmpty()) {
+					nonEmptyStacks = i;
+					break;
+				}
+			}
+
+			int stacksToSmelt = stacks * heat / 18;
+
+			int stacksToBurn = 0;
+			if (nonEmptyStacks < stacksToSmelt) {
+				stacksToBurn = stacksToSmelt - nonEmptyStacks;
+			}
+
+			for (int i = 0; i < stacks; i++) {
+				ItemStack slot;
+
+				if (controller.processingInv.getStackInSlot(i).isEmpty()) {
 					continue;
 				}
 
-				ItemStack out = Objects.requireNonNull(AllFanProcessingTypes.BLASTING.process(slot, level)).getFirst();
+				if (stacksToBurn > 0) {
+					slot = new ItemStack(AllItems.ASH.get(), controller.processingInv.getStackInSlot(i).getCount());
 
-				Objects.requireNonNull(source.get()).getControllerBE().getInventoryOfBlock().setStackInSlot(i, out);
-			}
+					stacksToBurn--;
+				} else {
+					if (stacksToSmelt > 0) {
+						if (level == null) {
+							continue;
+						}
 
-			if (Objects.requireNonNull(source.get()).getControllerBE().outputInv.getStackInSlot(0).isEmpty()) {
-				Create.LOGGER.info("meowwwww");
+						slot = Objects.requireNonNull(AllFanProcessingTypes.BLASTING.process(controller.processingInv.getStackInSlot(i),
+							level)).getFirst();
+					} else {
+						slot = controller.processingInv.getStackInSlot(i);
+					}
+				}
+
+				controller.getCapability().getCapability().extractItem(i, 64, false);
+				controller.getCapability().getCapability().insertItem(i, slot, false);
 			}
 
 			AllSoundEvents.STEAM.playOnServer(level, getBlockPos(), 1, 0.5f + 0.2f * (float) Math.random());
@@ -264,9 +299,11 @@ public class ExcessiveBlastingFurnaceBlockEntity extends SmartBlockEntity implem
 			return true;
 		}
 
-		CreateLang.translate("Hey you got " + source.get().getControllerBE().blaster.activeHeat + " burners on :3c")
-			.style(ChatFormatting.BLUE)
-			.forGoggles(tooltip);
+		if (source.get().getControllerBE().blaster.activeHeat == 0) {
+			CreateLang.translate("tooltip.excessive_blasting_furnace.unheated")
+				.style(ChatFormatting.RED)
+				.forGoggles(tooltip);
+		}
 
 		return true;
 	}
